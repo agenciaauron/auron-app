@@ -258,7 +258,16 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
       }
     }
 
+    // Atrasos dos meses anteriores (até 60 dias).
+    for (const client of activeClients) {
+      for (const item of pastOverdue(client)) {
+        receivable += item.missing
+        overdue += item.missing
+      }
+    }
+
     return { recurring, received, receivable, overdue }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeClients, cashThisMonth, monthPayments, today])
 
   // Quanto já entrou numa parcela de uma competência qualquer ("2026-11").
@@ -271,6 +280,30 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
           (payment.installment ?? 1) === installment
       )
       .reduce((sum, payment) => sum + Number(payment.amount), 0)
+  }
+
+  // Parcelas dos 2 meses anteriores (até 60 dias) que venceram e não foram pagas (ou foram só em parte).
+  function pastOverdue(client: FinanceClient) {
+    const start = billingStartOf(client)
+    const limit = new Date(today)
+    limit.setDate(limit.getDate() - 60)
+    const days = isBiweekly(client) ? [client.due_day, client.second_due_day as number] : [client.due_day]
+    const late: { comp: string; number: 1 | 2; dueDate: Date; missing: number }[] = []
+    for (const offset of [2, 1]) {
+      const year = today.getFullYear()
+      const month = today.getMonth() - offset
+      const first = new Date(year, month, 1)
+      const comp = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}`
+      const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+      days.forEach((day, index) => {
+        const dueDate = new Date(first.getFullYear(), first.getMonth(), Math.min(day, lastDay))
+        if (dueDate < start || dueDate < limit) return
+        const number = (index + 1) as 1 | 2
+        const missing = Number(client.monthly_amount) - paidIn(client.id, comp, number)
+        if (missing > 0.009) late.push({ comp, number, dueDate, missing })
+      })
+    }
+    return late.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
   }
 
   // Quanto já entrou numa parcela do mês (pode ser parcial, ex.: só a entrada).
@@ -301,6 +334,18 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
 
     if (client.status === 'cancelled') {
       return { label: 'Cancelado', className: 'border-ink-800 bg-ink-900 text-ink-500' }
+    }
+
+    // Ficou devendo de meses anteriores: aparece antes de tudo.
+    const late = pastOverdue(client)
+    if (late.length > 0) {
+      const lateDays = Math.abs(daysBetween(late[0].dueDate, today))
+      const total = late.reduce((sum, item) => sum + item.missing, 0)
+      return {
+        label: `Atrasado ${lateDays} ${lateDays === 1 ? 'dia' : 'dias'}`,
+        className: 'border-red-500/20 bg-red-500/10 text-red-300',
+        detail: `${money(total)} em aberto · venceu ${shortDate(late[0].dueDate)}${late.length > 1 ? ` e mais ${late.length - 1}` : ''}`,
+      }
     }
 
     // Começou depois dos vencimentos deste mês: ainda não há nada a cobrar.
@@ -359,12 +404,15 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
     return { label: 'Em dia', className: 'border-auron-500/20 bg-auron-500/10 text-auron-300', detail }
   }
 
+  // Primeiro vencimento em aberto (atraso antigo ou parcela deste mês).
+  function firstOpenDue(client: FinanceClient) {
+    const dates = [...pastOverdue(client).map((item) => item.dueDate), ...pendingInstallments(client).map((item) => item.dueDate)]
+    return Math.min(...dates.map((date) => date.getTime()))
+  }
+
   const attentionClients = activeClients
-    .filter((client) => !isFullyPaid(client))
-    .sort(
-      (a, b) =>
-        pendingInstallments(a)[0].dueDate.getTime() - pendingInstallments(b)[0].dueDate.getTime()
-    )
+    .filter((client) => !isFullyPaid(client) || pastOverdue(client).length > 0)
+    .sort((a, b) => firstOpenDue(a) - firstOpenDue(b))
     .slice(0, 6)
 
   function openClientModal(client: FinanceClient | 'new') {
@@ -420,8 +468,10 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
 
   function openPaymentModal(client: FinanceClient) {
     setError('')
-    setPayCompetence(competence)
-    setPayInstallment(pendingInstallments(client)[0]?.number ?? 1)
+    // Se está devendo de mês anterior, já abre nele.
+    const late = pastOverdue(client)[0]
+    setPayCompetence(late ? late.comp : competence)
+    setPayInstallment(late ? late.number : (pendingInstallments(client)[0]?.number ?? 1))
     setPaymentClient(client)
   }
 
