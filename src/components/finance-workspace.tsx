@@ -38,6 +38,7 @@ type FinancePayment = {
   due_date: string
   paid_at: string
   amount: number | string
+  due_amount?: number | string | null
   payment_method: string | null
   notes: string | null
   created_at: string
@@ -248,12 +249,12 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
               (payment.installment ?? 1) === installment.number
           )
           .reduce((sum, payment) => sum + Number(payment.amount), 0)
-        const missing = installment.amount - paid
+        const missing = expectedFor(client, competence, installment.number) - paid
         if (missing <= 0.009) continue
 
         receivable += missing
         if (installment.dueDate < today && paid === 0) {
-          overdue += installment.amount
+          overdue += missing
         }
       }
     }
@@ -269,6 +270,18 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
     return { recurring, received, receivable, overdue }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeClients, cashThisMonth, monthPayments, today])
+
+  // Quanto valia a parcela: o valor guardado no pagamento (preço da época) ou a mensalidade atual.
+  function expectedFor(client: FinanceClient, comp: string, installment: number) {
+    const stored = payments.find(
+      (payment) =>
+        payment.finance_client_id === client.id &&
+        competenceDate(payment.competence) === comp &&
+        (payment.installment ?? 1) === installment &&
+        payment.due_amount != null
+    )?.due_amount
+    return stored != null ? Number(stored) : Number(client.monthly_amount)
+  }
 
   // Quanto já entrou numa parcela de uma competência qualquer ("2026-11").
   function paidIn(clientId: string, comp: string, installment: number) {
@@ -299,7 +312,7 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
         const dueDate = new Date(first.getFullYear(), first.getMonth(), Math.min(day, lastDay))
         if (dueDate < start || dueDate < limit) return
         const number = (index + 1) as 1 | 2
-        const missing = Number(client.monthly_amount) - paidIn(client.id, comp, number)
+        const missing = expectedFor(client, comp, number) - paidIn(client.id, comp, number)
         if (missing > 0.009) late.push({ comp, number, dueDate, missing })
       })
     }
@@ -315,7 +328,7 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
 
   function pendingInstallments(client: FinanceClient) {
     return installmentsFor(client)
-      .filter((installment) => paidFor(client.id, installment.number) < installment.amount - 0.009)
+      .filter((installment) => paidFor(client.id, installment.number) < expectedFor(client, competence, installment.number) - 0.009)
       .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())
   }
 
@@ -369,11 +382,12 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
 
     const next = pending[0]
     const partial = paidFor(client.id, next.number)
+    const expected = expectedFor(client, competence, next.number)
     if (partial > 0) {
       return {
-        label: `Falta ${money(next.amount - partial)}`,
+        label: `Falta ${money(expected - partial)}`,
         className: 'border-amber-500/20 bg-amber-500/10 text-amber-300',
-        detail: `Pagou ${money(partial)} de ${money(next.amount)}${isBiweekly(client) ? ` · ${next.number}ª quinzena` : ''}`,
+        detail: `Pagou ${money(partial)} de ${money(expected)}${isBiweekly(client) ? ` · ${next.number}ª quinzena` : ''}`,
       }
     }
     const difference = daysBetween(next.dueDate, today)
@@ -1017,7 +1031,7 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
             <form onSubmit={savePayment} className="space-y-4">
               {(() => {
                 const paidNow = paidIn(paymentClient.id, payCompetence, payInstallment)
-                const expected = Number(paymentClient.monthly_amount)
+                const expected = expectedFor(paymentClient, payCompetence, payInstallment)
                 if (!paidNow) return null
                 return (
                   <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2.5 text-xs text-amber-200">
@@ -1046,7 +1060,9 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
                         {(() => {
                           const paidNow = paidIn(paymentClient.id, payCompetence, installment.number)
                           if (!paidNow) return ''
-                          return paidNow >= installment.amount - 0.009 ? ' (já paga)' : ` (pagou ${money(paidNow)})`
+                          return paidNow >= expectedFor(paymentClient, payCompetence, installment.number) - 0.009
+                            ? ' (já paga)'
+                            : ` (pagou ${money(paidNow)})`
                         })()}
                       </option>
                     ))}
@@ -1090,7 +1106,7 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
                     min="0"
                     required
                     defaultValue={Math.max(
-                      Number(paymentClient.monthly_amount) - paidIn(paymentClient.id, payCompetence, payInstallment),
+                      expectedFor(paymentClient, payCompetence, payInstallment) - paidIn(paymentClient.id, payCompetence, payInstallment),
                       0
                     ) || Number(paymentClient.monthly_amount)}
                     className="w-full rounded-lg border border-ink-700 bg-ink-950 px-4 py-3 text-sm text-ink-200 outline-none"

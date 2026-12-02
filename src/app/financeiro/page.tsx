@@ -50,7 +50,7 @@ export default async function FinancePage() {
       .order('name'),
     supabase
       .from('finance_payments')
-      .select('id, finance_client_id, competence, installment, due_date, paid_at, amount, payment_method, notes, created_at')
+      .select('id, finance_client_id, competence, installment, due_date, paid_at, amount, due_amount, payment_method, notes, created_at')
       .eq('company_id', companyId)
       .order('paid_at', { ascending: false }),
     supabase

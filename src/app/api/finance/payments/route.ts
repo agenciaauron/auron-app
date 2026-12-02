@@ -55,7 +55,7 @@ export async function POST(request: Request) {
 
   const { data: financeClient } = await supabase
     .from('finance_clients')
-    .select('id, due_day, billing_cycle, second_due_day')
+    .select('id, due_day, billing_cycle, second_due_day, monthly_amount')
     .eq('id', financeClientId)
     .eq('company_id', membership.company_id)
     .single()
@@ -94,6 +94,8 @@ export async function POST(request: Request) {
       due_date: dueDate,
       paid_at: paidAt,
       amount,
+      // Valor da parcela hoje: se o preço do cliente mudar depois, este mês continua certo.
+      due_amount: Number(financeClient.monthly_amount),
       installment,
       payment_method: paymentMethod,
       notes,
