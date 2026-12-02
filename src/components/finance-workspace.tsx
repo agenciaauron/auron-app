@@ -3,7 +3,13 @@
 import { FormEvent, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { FinanceExpenses } from '@/components/finance-expenses'
-import { FinanceProcesses } from '@/components/finance-processes'
+import {
+  FinanceGoalsPage,
+  FinanceHistoryPage,
+  FinanceProcessesPage,
+  FinanceSdrPage,
+  FinanceSummaryPage,
+} from '@/components/finance-pages'
 import {
   CHANNEL_LABELS,
   FINANCE_CHANNELS,
@@ -66,7 +72,7 @@ type Props = {
   team: TeamMember[]
 }
 
-type Tab = 'overview' | 'processes' | 'clients' | 'expenses'
+type Tab = 'resumo' | 'cobrancas' | 'clients' | 'expenses' | 'processos' | 'sdr' | 'metas' | 'historico'
 
 function money(value: number | string) {
   return Number(value).toLocaleString('pt-BR', {
@@ -197,7 +203,8 @@ function amountLabel(client: FinanceClient) {
 
 export function FinanceWorkspace({ clients, payments, financeReady, expenses, recurring, profitGoal, leads, meetings, team }: Props) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>('resumo')
+  const [panelMonth, setPanelMonth] = useState(currentCompetence())
   const [clientModal, setClientModal] = useState<FinanceClient | 'new' | null>(null)
   const [paymentClient, setPaymentClient] = useState<FinanceClient | null>(null)
   const [deletingClient, setDeletingClient] = useState<FinanceClient | null>(null)
@@ -551,11 +558,16 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
     router.refresh()
   }
 
+  // Uma página por assunto (pedido do Rafael, 02/12/2026).
   const tabs: { key: Tab; label: string }[] = [
-    { key: 'overview', label: 'Visão geral' },
-    { key: 'processes', label: 'Processos e resultado' },
+    { key: 'resumo', label: 'Resumo do mês' },
+    { key: 'cobrancas', label: 'Cobranças' },
     { key: 'clients', label: 'Clientes' },
     { key: 'expenses', label: 'Gastos' },
+    { key: 'processos', label: 'Processos' },
+    { key: 'sdr', label: 'SDR' },
+    { key: 'metas', label: 'Metas' },
+    { key: 'historico', label: 'Histórico' },
   ]
 
   if (!financeReady) {
@@ -610,7 +622,7 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
         ))}
       </div>
 
-      {tab === 'overview' && (
+      {tab === 'cobrancas' && (
         <div className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
@@ -631,8 +643,8 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
             <section className="rounded-2xl border border-ink-800 bg-ink-900/45">
               <div className="flex items-center justify-between border-b border-ink-800 px-5 py-4">
                 <div>
-                  <h2 className="font-semibold text-ink-200">Cobranças que pedem atenção</h2>
-                  <p className="mt-1 text-xs text-ink-600">Clientes ativos sem pagamento registrado na competência atual.</p>
+                  <h2 className="font-semibold text-ink-200">Quem está devendo ou vence logo</h2>
+                  <p className="mt-1 text-xs text-ink-600">Atrasados dos últimos 60 dias e o que falta pagar neste mês.</p>
                 </div>
                 <button
                   type="button"
@@ -821,13 +833,23 @@ export function FinanceWorkspace({ clients, payments, financeReady, expenses, re
         </section>
       )}
 
-      {tab === 'processes' && (
-        <FinanceProcesses
+      {tab === 'resumo' && <FinanceSummaryPage data={panelData} month={panelMonth} onMonth={setPanelMonth} />}
+
+      {tab === 'processos' && <FinanceProcessesPage data={panelData} month={panelMonth} onMonth={setPanelMonth} />}
+
+      {tab === 'sdr' && (
+        <FinanceSdrPage data={panelData} month={panelMonth} onMonth={setPanelMonth} leads={leads} meetings={meetings} team={team} />
+      )}
+
+      {tab === 'metas' && <FinanceGoalsPage data={panelData} profitGoal={profitGoal} />}
+
+      {tab === 'historico' && (
+        <FinanceHistoryPage
           data={panelData}
-          leads={leads}
-          meetings={meetings}
-          team={team}
-          profitGoal={profitGoal}
+          onOpenMonth={(month) => {
+            setPanelMonth(month)
+            setTab('resumo')
+          }}
         />
       )}
 

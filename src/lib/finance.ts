@@ -3,12 +3,11 @@
 // * Receita = pagamentos registrados (o que está no CRM foi pago), no mês em que o dinheiro entrou.
 // * Custo do tráfego = recargas da Meta anotadas (o que sai do banco, já com o imposto da Meta).
 // * Comissão do SDR = calculada pelas vendas do CRM: % da 1ª mensalidade, no mês da venda. Não se anota à mão.
-// * Imposto = só o que for anotado. Sem anotação, conta zero e o painel avisa.
-//   O DAS pago num mês é referente ao faturamento do mês ANTERIOR: o de 16/11 é imposto de outubro.
+// * Imposto = só o que for anotado. Sem anotação, conta zero.
 // * Gastos fixos cadastrados contam todo mês sozinhos (a partir do início de cada um).
 // * Retirada dos sócios e reserva não são custo: aparecem depois do lucro.
-// * A retirada é feita todo dia 10 e é referente ao mês ANTERIOR: a retirada de 10/11 sai do lucro de outubro.
-// * Salário/fixo da equipe também é referente ao mês anterior (fixo do SDR é pago todo dia 5).
+// * TUDO conta no mês em que o dinheiro entrou ou saiu, igual ao extrato (decisão do Rafael, 02/12/2026:
+//   o "conta no mês anterior" para retirada, salário e DAS confundia).
 
 import { COMMISSION_RATES, normalizeOrigin } from '@/lib/crm'
 
@@ -308,47 +307,32 @@ export function summarizeMonth(data: PanelData, month: string): MonthSummary {
   }
 
   const fixedItems: MonthSummary['fixedItems'] = []
-  // Imposto referente ao mês = DAS pago no mês seguinte.
-  const taxExpenses = data.expenses.filter(
-    (expense) => expense.category === 'imposto' && monthOf(expense.spent_at) === shiftMonth(month, 1)
-  )
-  const tax = taxExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0)
-  const taxNoted = taxExpenses.length > 0
-  const taxPending = !taxNoted && shiftMonth(month, 1) >= currentMonthKey()
-  // Fev–jun/2026 não tinham imposto a pagar (Rafael, 25/11): antes do primeiro DAS, não é "não anotado".
+  let tax = 0
+  let taxNoted = false
+  // Fev–jul/2026 não tinham imposto a pagar (Rafael, 25/11): antes do primeiro DAS não há aviso.
   const firstTaxMonth = data.expenses
     .filter((expense) => expense.category === 'imposto')
-    .map((expense) => shiftMonth(monthOf(expense.spent_at), -1))
+    .map((expense) => monthOf(expense.spent_at))
     .sort()[0]
-  const taxNotDue = !taxNoted && !!firstTaxMonth && month < firstTaxMonth
-  // Retirada referente ao mês = a que foi feita no mês seguinte (dia 10).
-  const nextMonth = shiftMonth(month, 1)
-  const withdrawalExpenses = data.expenses.filter(
-    (expense) => expense.category === 'retirada' && monthOf(expense.spent_at) === nextMonth
-  )
-  const withdrawals = withdrawalExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0)
-  const withdrawalsPending = withdrawalExpenses.length === 0 && nextMonth >= currentMonthKey()
+  let withdrawals = 0
   let reserve = 0
   let refunds = 0
   let team = 0
   const recurringPaid = new Set<string>()
 
-  // Salário pago no começo do mês seguinte (dia 5) é custo deste mês.
-  for (const expense of data.expenses) {
-    if (expense.category !== 'salario' || monthOf(expense.spent_at) !== nextMonth) continue
-    if (expense.recurring_id) recurringPaid.add(expense.recurring_id)
-    const amount = Number(expense.amount)
-    team += amount
-    fixedItems.push({ label: expense.description || EXPENSE_CATEGORY_LABELS.salario, amount, recurring: false })
-  }
-
   for (const expense of data.expenses) {
     if (monthOf(expense.spent_at) !== month) continue
     const amount = Number(expense.amount)
-    if (expense.recurring_id && expense.category !== 'salario') recurringPaid.add(expense.recurring_id)
+    if (expense.recurring_id) recurringPaid.add(expense.recurring_id)
 
-    if (expense.category === 'imposto' || expense.category === 'retirada' || expense.category === 'salario') {
-      // contam no mês anterior (acima)
+    if (expense.category === 'imposto') {
+      tax += amount
+      taxNoted = true
+    } else if (expense.category === 'retirada') {
+      withdrawals += amount
+    } else if (expense.category === 'salario') {
+      team += amount
+      fixedItems.push({ label: expense.description || EXPENSE_CATEGORY_LABELS.salario, amount, recurring: false })
     } else if (expense.category === 'reserva') {
       reserve += amount
     } else if (expense.category === 'devolucao') {
@@ -399,6 +383,9 @@ export function summarizeMonth(data: PanelData, month: string): MonthSummary {
   const investment = rows.reduce((sum, row) => sum + row.investment, 0)
   const fixed = fixedItems.reduce((sum, item) => sum + item.amount, 0)
   const profit = revenue - investment - fixed - tax
+  const taxPending = !taxNoted && month === currentMonthKey()
+  const taxNotDue = !taxNoted && !!firstTaxMonth && month < firstTaxMonth
+  const withdrawalsPending = false
 
   return {
     month,

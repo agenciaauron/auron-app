@@ -180,9 +180,9 @@ export function FinanceExpenses({ expenses, recurring }: Props) {
             </div>
           </div>
 
-          {!taxNoted && (
+          {!taxNoted && month === thisMonth && (
             <p className="mx-5 mt-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-200">
-              DAS referente a {monthName(shiftMonth(month, -1)).split(' ')[0].toLowerCase()} ainda não anotado neste mês.
+              DAS deste mês ainda não anotado.
             </p>
           )}
 
@@ -218,11 +218,6 @@ export function FinanceExpenses({ expenses, recurring }: Props) {
                     </td>
                     <td className="px-5 py-3 text-xs text-ink-400">
                       {EXPENSE_CATEGORY_LABELS[item.category]}
-                      {(item.category === 'retirada' || item.category === 'salario' || item.category === 'imposto') && (
-                        <span className="block text-[11px] text-ink-600">
-                          referente a {monthName(shiftMonth(monthOf(item.spent_at), -1), 'short').toLowerCase()}
-                        </span>
-                      )}
                     </td>
                     <td className="px-5 py-3 text-right tabular text-ink-200">{money(Number(item.amount), 2)}</td>
                     <td className="px-5 py-3 text-right">
@@ -324,15 +319,9 @@ export function FinanceExpenses({ expenses, recurring }: Props) {
               </label>
             )}
             {category === 'anuncios' && <p className="text-xs text-ink-500">Entra como investimento do tráfego pago.</p>}
-            {category === 'imposto' && (
-              <p className="text-xs text-ink-500">O DAS pago neste mês conta como imposto do mês anterior.</p>
-            )}
-            {category === 'retirada' && (
-              <p className="text-xs text-ink-500">A retirada do dia 10 conta no lucro do mês anterior.</p>
-            )}
             {category === 'salario' && (
               <p className="text-xs text-amber-200">
-                Conta no mês anterior. Se esse salário já está em Gastos fixos, não anote: ele já conta sozinho.
+                Se esse salário já está em Gastos fixos, não anote: ele já conta sozinho.
               </p>
             )}
             <label className="block text-xs text-ink-500">
