@@ -15,8 +15,19 @@ export default function NewPasswordPage() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState(false)
+  // Link gerado pelo gestor: só é usado quando a pessoa clica em "Continuar".
+  const [tokenHash, setTokenHash] = useState<string | null>(null)
+  const [verifying, setVerifying] = useState(false)
 
   useEffect(() => {
+    const hash = new URLSearchParams(window.location.search).get('token_hash')
+    if (hash) {
+      queueMicrotask(() => {
+        setTokenHash(hash)
+        setChecking(false)
+      })
+      return
+    }
     createClient()
       .auth.getUser()
       .then(({ data }) => {
@@ -24,6 +35,23 @@ export default function NewPasswordPage() {
         setChecking(false)
       })
   }, [])
+
+  async function continueWithLink() {
+    if (!tokenHash) return
+    setVerifying(true)
+    setError('')
+    const supabase = createClient()
+    const { error: verifyError } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: tokenHash })
+    setVerifying(false)
+    setTokenHash(null)
+    window.history.replaceState(null, '', '/nova-senha')
+    if (verifyError) {
+      setEmail(null)
+      return
+    }
+    const { data } = await supabase.auth.getUser()
+    setEmail(data.user?.email ?? null)
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,10 +96,22 @@ export default function NewPasswordPage() {
 
         {checking ? (
           <p className="mt-6 text-sm text-ink-400">Carregando...</p>
+        ) : tokenHash ? (
+          <div className="mt-6 space-y-4">
+            <p className="text-sm text-ink-300">Clique em continuar para criar a sua senha nova do CRM.</p>
+            <button
+              type="button"
+              onClick={continueWithLink}
+              disabled={verifying}
+              className="w-full rounded-lg bg-auron-600 px-4 py-3 font-medium text-white disabled:opacity-60"
+            >
+              {verifying ? 'Abrindo...' : 'Continuar'}
+            </button>
+          </div>
         ) : !email ? (
           <div className="mt-6 space-y-4">
             <p className="text-sm text-ink-300">
-              Esse link expirou ou já foi usado. Peça um novo na tela de login, em &quot;Esqueci minha senha&quot;.
+              Esse link expirou ou já foi usado. Peça um novo para o gestor (tela Equipe) ou use &quot;Esqueci minha senha&quot; no login.
             </p>
             <Link href="/login" className="inline-block text-sm font-medium text-auron-400 hover:text-auron-300">
               Ir para o login

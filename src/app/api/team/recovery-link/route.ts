@@ -44,6 +44,8 @@ export async function POST(request: Request) {
   }
 
   const origin = new URL(request.url).origin
-  const link = `${origin}/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=/nova-senha`
+  // Abre a tela "Criar nova senha", que só usa o link quando a pessoa clica em "Continuar"
+  // (a prévia de link do WhatsApp abre o endereço sozinha e queimaria um link de uso único).
+  const link = `${origin}/nova-senha?token_hash=${encodeURIComponent(tokenHash)}&type=recovery`
   return NextResponse.json({ link, email })
 }
