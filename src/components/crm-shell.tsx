@@ -8,6 +8,7 @@ import {
   FileSignature,
   LayoutDashboard,
   Megaphone,
+  UserCog,
   UsersRound,
   Wallet,
   type LucideIcon,
@@ -24,6 +25,7 @@ type Props = {
     | 'contracts'
     | 'finance'
     | 'reports'
+    | 'team'
   children: ReactNode
 }
 
@@ -42,6 +44,7 @@ const navigation: NavItem[] = [
   { key: 'comercial', label: 'Comercial', href: '/comercial', icon: UsersRound, enabled: true },
   { key: 'campaigns', label: 'Campanhas', href: '/campanhas', icon: Megaphone, enabled: true, managerOnly: true },
   { key: 'finance', label: 'Financeiro', href: '/financeiro', icon: Wallet, enabled: true, managerOnly: true },
+  { key: 'team', label: 'Equipe', href: '/equipe', icon: UserCog, enabled: true, managerOnly: true },
   { key: 'contracts', label: 'Contratos', href: '#', icon: FileSignature, enabled: false, managerOnly: true },
   { key: 'reports', label: 'Relatórios', href: '#', icon: BarChart3, enabled: false, managerOnly: true },
 ]
